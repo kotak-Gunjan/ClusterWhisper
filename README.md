@@ -7,7 +7,7 @@
 ![Gradio](https://img.shields.io/badge/Gradio-app-orange)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**Live demo:** _coming soon on Hugging Face Spaces_
+**Live demo:** https://clusterwhisper.onrender.com/ (runs on **Groq** using gpt-oss-20b)
 
 Paste an error message or log lines and get:
 - a plain-English explanation
@@ -33,12 +33,12 @@ error text -> search notes -> top 3 notes + question -> AI model -> answer + sou
 
 1. **Knowledge base:** short troubleshooting notes in `knowledge/`, written from real problems and the official docs
 2. **Search:** the error is matched against the notes (TF-IDF search)
-3. **Answer:** the best notes are passed to an open model on Hugging Face, which writes a short, structured answer using only those notes
+3. **Answer:** the best notes are passed to an open-source model (Groq gpt-oss-20b, with Hugging Face fallback), which writes a short, structured answer using only those notes
 4. **No model configured:** the app still works and shows the closest note directly
 
 ## Tech stack
 
-Python · Gradio · scikit-learn · Hugging Face Inference · GitHub Actions · Hugging Face Spaces
+Python · Gradio · scikit-learn · Groq · Hugging Face Inference · GitHub Actions · Render
 
 ## Run locally
 
