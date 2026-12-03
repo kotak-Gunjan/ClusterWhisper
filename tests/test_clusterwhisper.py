@@ -87,3 +87,18 @@ def test_backends_from_environment(monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     names = [name for name, _, _ in make_backends()]
     assert names[0] == "Groq" and "Hugging Face" in names
+
+
+def test_app_ask_returns_answer_and_matched_notes():
+    import app
+
+    answer_text, details = app.ask("exec format error")
+    assert "buildx" in answer_text or "What is happening" in answer_text
+    assert "| Match | Note |" in details
+
+
+def test_app_ask_empty_input():
+    import app
+
+    answer_text, details = app.ask("   ")
+    assert "Please paste" in answer_text and details == ""
