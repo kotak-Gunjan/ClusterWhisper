@@ -3,12 +3,12 @@ import os
 
 import gradio as gr
 
-from clusterwhisper.assistant import answer, make_client
+from clusterwhisper.assistant import answer, make_backends
 from clusterwhisper.knowledge import KnowledgeBase
 from clusterwhisper.readiness import CHECKS, checklist
 
 kb = KnowledgeBase()
-client = make_client()
+backends = make_backends()
 
 EXAMPLES = [
     "Failed to find memory cgroup, you may need to add cgroup_memory=1 cgroup_enable=memory",
@@ -20,7 +20,7 @@ EXAMPLES = [
 
 
 def ask(question: str) -> str:
-    return answer(question, kb, client)
+    return answer(question, kb, backends)
 
 
 with gr.Blocks(title="ClusterWhisper") as demo:

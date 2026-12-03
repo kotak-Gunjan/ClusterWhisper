@@ -32,7 +32,7 @@ def test_unknown_question_gives_log_tips(kb):
 
 
 def test_fallback_without_model_includes_sources(kb):
-    text = answer("exec format error", kb, client=None)
+    text = answer("exec format error", kb, backends=[])
     assert "buildx" in text and "Sources" in text
 
 
@@ -55,8 +55,22 @@ class BrokenClient:
         raise ValueError("bad request")
 
 def test_second_model_used_when_first_fails(kb):
-    assert "What is happening" in answer("exec format error", kb, client=FakeClient())
+    fake = FakeClient()
+    backends = [("HF", fake, "Qwen/test"), ("Groq", fake, "openai/gpt-oss-20b")]
+    assert "What is happening" in answer("exec format error", kb, backends)
 
 def test_error_details_shown_when_all_models_fail(kb):
-    text = answer("exec format error", kb, client=BrokenClient())
+    text = answer("exec format error", kb, [("Groq", BrokenClient(), "openai/gpt-oss-20b")])
     assert "AI model unavailable" in text and "bad request" in text and "buildx" in text
+
+
+def test_backends_from_environment(monkeypatch):
+    from clusterwhisper.assistant import make_backends
+
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert make_backends() == []
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    names = [name for name, _, _ in make_backends()]
+    assert names[0] == "Groq" and "Hugging Face" in names

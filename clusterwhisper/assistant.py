@@ -1,4 +1,4 @@
-"""Turn matched notes into an answer, using a free Hugging Face model when available."""
+"""Turn matched notes into an answer, using a free AI model (Groq or Hugging Face) when available."""
 import logging
 import os
 
@@ -8,10 +8,12 @@ from .knowledge import KnowledgeBase
 
 log = logging.getLogger("clusterwhisper")
 
-# Models are tried in order. If the first fails, the next one is used.
-MODEL_IDS = [
+GROQ_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+# Hugging Face models, used as a backup if Groq is not set up or fails.
+HF_MODELS = [
     m.strip()
-    for m in os.getenv("MODEL_IDS", "Qwen/Qwen2.5-7B-Instruct,openai/gpt-oss-20b").split(",")
+    for m in os.getenv("HF_MODELS", "Qwen/Qwen2.5-7B-Instruct,openai/gpt-oss-20b").split(",")
     if m.strip()
 ]
 
@@ -35,7 +37,8 @@ def fallback_answer(matches) -> str:
     note = matches[0][0]
     return f"**Closest match: {note.title}**\n\n{note.body}"
 
-def answer(question: str, kb: KnowledgeBase, client: InferenceClient | None = None) -> str:
+def answer(question: str, kb: KnowledgeBase, backends=None) -> str:
+    """backends: list of (name, client, model) tried in order. Empty means no AI."""
     matches = kb.search(question)
     if not matches:
         return (
@@ -46,7 +49,7 @@ def answer(question: str, kb: KnowledgeBase, client: InferenceClient | None = No
             "- `kubectl get nodes -o wide`"
         )
 
-    if client is None:
+    if not backends:
         return fallback_answer(matches) + sources_md(matches)
 
     messages = [
@@ -54,7 +57,7 @@ def answer(question: str, kb: KnowledgeBase, client: InferenceClient | None = No
         {"role": "user", "content": f"Notes:\n{build_context(matches)}\n\nProblem:\n{question}"},
     ]
     errors = []
-    for model in MODEL_IDS:
+    for name, client, model in backends:
         try:
             reply = client.chat_completion(
                 model=model, messages=messages, max_tokens=1500, temperature=0.2
@@ -62,14 +65,23 @@ def answer(question: str, kb: KnowledgeBase, client: InferenceClient | None = No
             text = (reply.choices[0].message.content or "").strip()
             if text:
                 return text + sources_md(matches)
-            errors.append(f"{model}: empty reply")
+            errors.append(f"{name} {model}: empty reply")
         except Exception as err:  # try the next model, keep the app useful
-            log.warning("Model %s failed: %s", model, err)
-            errors.append(f"{model}: {type(err).__name__}: {str(err)[:200]}")
+            log.warning("%s %s failed: %s", name, model, err)
+            errors.append(f"{name} {model}: {type(err).__name__}: {str(err)[:200]}")
     detail = "\n".join(f"- {e}" for e in errors)
     text = fallback_answer(matches) + f"\n\n_(AI model unavailable)_\n{detail}"
     return text + sources_md(matches)
 
-def make_client() -> InferenceClient | None:
-    token = os.getenv("HF_TOKEN")
-    return InferenceClient(token=token) if token else None
+def make_backends() -> list:
+    """Build the AI backends from environment variables. Groq first, then Hugging Face."""
+    backends = []
+    groq_key = os.getenv("GROQ_API_KEY")
+    if groq_key:
+        groq = InferenceClient(base_url=GROQ_URL, api_key=groq_key)
+        backends.append(("Groq", groq, GROQ_MODEL))
+    hf_token = os.getenv("HF_TOKEN")
+    if hf_token:
+        hf = InferenceClient(token=hf_token)
+        backends += [("Hugging Face", hf, m) for m in HF_MODELS]
+    return backends
