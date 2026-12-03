@@ -1,4 +1,6 @@
-"""ClusterWhisper web app (Gradio). Runs locally and on Hugging Face Spaces."""
+"""ClusterWhisper web app (Gradio). Runs locally and on Render."""
+import os
+
 import gradio as gr
 
 from clusterwhisper.assistant import answer, make_client
@@ -41,4 +43,5 @@ with gr.Blocks(title="ClusterWhisper") as demo:
         boxes.change(checklist, inputs=boxes, outputs=result)
 
 if __name__ == "__main__":
-    demo.launch()
+    # Render and other hosts set PORT. Locally it defaults to 7860.
+    demo.launch(server_name="0.0.0.0", server_port=int(os.getenv("PORT", "7860")))

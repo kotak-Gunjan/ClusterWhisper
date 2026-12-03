@@ -52,9 +52,7 @@ pytest -q                     # run tests
 
 ## Deployment
 
-Every push to `main` runs the tests in GitHub Actions and then deploys to Hugging Face Spaces. The Space settings live in `hf/space-header.md` and are added to the README only for the Space.
-
-Setup: add secret `HF_TOKEN` and variable `HF_USERNAME` in the GitHub repo, and `HF_TOKEN` as a secret in the Space.
+Hosted on [Render](https://render.com/free) (free web service). Every push to `main` deploys automatically.
 
 ## Add a new problem
 

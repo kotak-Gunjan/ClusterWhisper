@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: clusterwhisper
+Version: 0.1.0
+Requires-Dist: gradio>=5.0
+Requires-Dist: huggingface_hub>=0.25
+Requires-Dist: scikit-learn>=1.4
+Dynamic: requires-dist

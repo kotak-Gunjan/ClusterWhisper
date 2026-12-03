@@ -1,0 +1,12 @@
+README.md
+setup.py
+clusterwhisper/__init__.py
+clusterwhisper/assistant.py
+clusterwhisper/knowledge.py
+clusterwhisper/readiness.py
+clusterwhisper.egg-info/PKG-INFO
+clusterwhisper.egg-info/SOURCES.txt
+clusterwhisper.egg-info/dependency_links.txt
+clusterwhisper.egg-info/requires.txt
+clusterwhisper.egg-info/top_level.txt
+tests/test_clusterwhisper.py
