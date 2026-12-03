@@ -39,3 +39,24 @@ def test_fallback_without_model_includes_sources(kb):
 def test_checklist_scores():
     assert "0/" in checklist([])
     assert "All set" in checklist(list(CHECKS))
+
+
+class FakeClient:
+    """Fails for the first model, answers for the second."""
+
+    def chat_completion(self, model, **kwargs):
+        from types import SimpleNamespace as NS
+        if model.startswith("Qwen"):
+            raise ValueError("model busy")
+        return NS(choices=[NS(message=NS(content="**What is happening:** test"))])
+
+class BrokenClient:
+    def chat_completion(self, model, **kwargs):
+        raise ValueError("bad request")
+
+def test_second_model_used_when_first_fails(kb):
+    assert "What is happening" in answer("exec format error", kb, client=FakeClient())
+
+def test_error_details_shown_when_all_models_fail(kb):
+    text = answer("exec format error", kb, client=BrokenClient())
+    assert "AI model unavailable" in text and "bad request" in text and "buildx" in text
