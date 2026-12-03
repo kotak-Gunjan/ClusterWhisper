@@ -1,40 +1,35 @@
 ---
-title: Wi-Fi instability causes pod eviction and cluster flakiness
-tags: networking, edge-devices, raspberry-pi, wifi
-source: https://docs.k3s.io/advanced#flags-and-environment-variables
+title: Wi-Fi instability makes nodes flap between Ready and NotReady
+tags: networking, edge-devices, raspberry-pi, wifi, eviction
+source: https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions
 ---
 ## Symptoms
-- Nodes frequently show `NotReady` and recover
-- Pods are evicted randomly: `The node had condition: NodeNotReady`
-- Network latency or packet loss between nodes
-- Cluster is unreliable on Raspberry Pi over Wi-Fi
+- Nodes switch between `Ready` and `NotReady`
+- Pods are evicted and rescheduled after short network drops
+- Packet loss or high latency between nodes on Wi-Fi
 
 ## Cause
-Wi-Fi is inherently unstable compared to wired Ethernet. Brief disconnections cause Kubernetes to think nodes are dead. On edge clusters with limited resources, recovery is slow.
+Wi-Fi drops briefly. If a node stops reporting for longer than the grace period, it is marked NotReady, and after a while its pods are evicted to other nodes.
 
 ## Fix
-1. **Best practice:** Use Gigabit Ethernet cables instead of Wi-Fi:
-   - Raspberry Pi 4 has Ethernet; older models need a USB adapter
-   - Provides stable, low-latency networking for a reliable cluster
-
-2. If Wi-Fi is unavoidable, adjust node eviction tolerances:
+1. Prefer wired Ethernet, especially for the server node. Raspberry Pi B models have an Ethernet port. Pi Zero models need a USB adapter.
+2. Check Wi-Fi power saving, which often causes drops on Raspberry Pi:
    ```bash
-   cat <<EOF | sudo tee /etc/systemd/system/k3s.service.d/kube-controller.conf
-   [Service]
-   Environment="K3S_CONTROLLER_EXTRA_ARGS=--node-monitor-period=5s --node-monitor-grace-period=30s --pod-eviction-timeout=30s"
-   EOF
-   sudo systemctl daemon-reload
-   sudo systemctl restart k3s
+   iw wlan0 get power_save
+   sudo iw wlan0 set power_save off
    ```
-
-3. Enable node problem detector (optional):
-   ```bash
-   kubectl apply -f https://raw.githubusercontent.com/kubernetes/node-problem-detector/master/config/node-problem-detector.yaml
+3. Give nodes more time before they are marked NotReady. On the server, in `/etc/rancher/k3s/config.yaml`:
+   ```yaml
+   kube-controller-manager-arg:
+     - "node-monitor-grace-period=60s"
    ```
-
-4. Monitor node status:
-   ```bash
-   watch kubectl get nodes -o wide
+   Then `sudo systemctl restart k3s`.
+4. Give important pods longer before eviction with a toleration in the pod spec:
+   ```yaml
+   tolerations:
+     - key: node.kubernetes.io/not-ready
+       operator: Exists
+       effect: NoExecute
+       tolerationSeconds: 600
    ```
-
-5. For multi-node clusters, run only critical services (control plane) on wired connections, and tolerate flakiness on Wi-Fi agent nodes.
+5. Watch node status: `kubectl get nodes -w`

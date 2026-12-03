@@ -1,44 +1,34 @@
 ---
 title: Node stays NotReady or Unknown after joining
-tags: agent, cluster-join, networking
-source: https://docs.k3s.io/cluster-access#kubectl-configuration-file
+tags: agent, cluster-join, networking, notready
+source: https://docs.k3s.io/installation/requirements#networking
 ---
 ## Symptoms
-- `kubectl get nodes` shows the agent as `NotReady` or `Unknown`
-- Node appears briefly then disappears from the list
-- Logs show: `node not ready` or `connection refused`
+- `kubectl get nodes` shows a node as `NotReady` or `Unknown`
+- Node appears briefly then stops reporting
+- Agent logs show `connection refused` or `node not ready`
 
 ## Cause
-The agent cannot communicate with the server over the network, the join token is wrong, or kubelet is stuck in a crash loop.
+The agent can't keep talking to the server (network, firewall or wrong address), the node has run out of memory or disk, or the network plugin isn't ready on that node.
 
 ## Fix
-1. Check the agent logs:
+1. See why the node is not ready (look at Conditions and Events):
    ```bash
-   sudo journalctl -u k3s-agent -n 50
+   kubectl describe node <node-name>
    ```
-
-2. Verify the join token and server address:
+2. On the agent, read its logs. The kubelet runs inside this service:
    ```bash
-   cat /var/lib/rancher/k3s/agent/etc/node-token
-   # Token should match: cat /var/lib/rancher/k3s/server/node-token
+   sudo journalctl -u k3s-agent -n 100 --no-pager
    ```
-
-3. Check network connectivity from agent to server:
+3. Check the server address and token the agent uses:
    ```bash
-   curl -k https://<SERVER_IP>:6443/healthz
+   sudo cat /etc/systemd/system/k3s-agent.service.env
    ```
-
-4. If network is blocked, check firewall on both sides:
-   - Server needs port 6443 (API server) and 10250 (kubelet)
-   - Agent needs outbound access to server
-
-5. Restart the agent:
+   Compare `K3S_TOKEN` with the server's `/var/lib/rancher/k3s/server/node-token`.
+4. Check connectivity from the agent to the server:
    ```bash
-   sudo systemctl restart k3s-agent
+   nc -zv <SERVER_IP> 6443
    ```
-
-6. Check kubelet on the node:
-   ```bash
-   sudo systemctl status k3s-agent
-   kubectl logs -n kube-system -l component=kubelet
-   ```
+   Nodes also need TCP 10250 and UDP 8472 (Flannel VXLAN) open between them.
+5. Check memory and disk on the node: `free -h` and `df -h`.
+6. Restart the agent: `sudo systemctl restart k3s-agent`

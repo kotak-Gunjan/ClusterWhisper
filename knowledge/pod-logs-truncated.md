@@ -1,52 +1,31 @@
 ---
-title: Pod logs are truncated or don't show recent entries
-tags: logging, debugging, container-logs
+title: Pod logs are truncated, missing or don't show recent entries
+tags: logging, debugging, container-logs, kubelet
 source: https://kubernetes.io/docs/concepts/cluster-administration/logging/
 ---
 ## Symptoms
-- `kubectl logs <pod>` shows only partial output or empty logs
-- Logs don't include recent activity
-- Previous container logs are unavailable: `Error from server: container <name> in pod <name> is waiting to start: BackOff`
+- `kubectl logs <pod>` shows only partial output or nothing
+- Logs from before a restart are missing
+- Old log lines disappear quickly on busy pods
 
 ## Cause
-On edge devices with limited storage, container logs fill up and are rotated or deleted. Kubelet may also have log size limits configured too low.
+The kubelet rotates container logs when they reach a size limit (10Mi by default) and keeps only a few files. After a container restarts, `kubectl logs` shows the new container unless you ask for the previous one.
 
 ## Fix
-1. Check if the pod container is running:
-   ```bash
-   kubectl get pod <name> -o yaml | grep -A 5 "containerStatuses"
-   ```
-
-2. View logs with size and line limits:
-   ```bash
-   kubectl logs <pod> --tail=50
-   kubectl logs <pod> --timestamps=true
-   ```
-
-3. Try to get previous logs:
+1. Get logs from the container before its last restart:
    ```bash
    kubectl logs <pod> --previous
    ```
-
-4. If logs are disk-full, clean up:
+2. Show recent lines with timestamps:
    ```bash
-   sudo du -sh /var/log/pods/
-   sudo journalctl --vacuum=50M
+   kubectl logs <pod> --tail=100 --timestamps
    ```
-
-5. Check kubelet's container log size limits:
-   ```bash
-   sudo cat /etc/systemd/system/k3s.service | grep -i container
-   # Or check the kubelet config:
-   sudo systemctl cat k3s | grep -i kubeconfig
+3. For pods with several containers, name the container: `kubectl logs <pod> -c <container>`
+4. Keep more logs by raising the kubelet limits in `/etc/rancher/k3s/config.yaml`:
+   ```yaml
+   kubelet-arg:
+     - "container-log-max-size=50Mi"
+     - "container-log-max-files=5"
    ```
-
-6. Increase container log retention:
-   ```bash
-   cat <<EOF | sudo tee /etc/systemd/system/k3s.service.d/container-logs.conf
-   [Service]
-   Environment="KUBELET_EXTRA_ARGS=--container-log-max-size=50Mi --container-log-max-files=5"
-   EOF
-   sudo systemctl daemon-reload
-   sudo systemctl restart k3s
-   ```
+   Then restart K3s (`k3s` or `k3s-agent`). Watch disk space on small SD cards.
+5. For long-term history, send logs to a central system such as Loki or ELK.

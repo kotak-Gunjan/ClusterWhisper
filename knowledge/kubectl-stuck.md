@@ -1,55 +1,37 @@
 ---
-title: kubectl commands hang or time out when API server is unresponsive
-tags: api-server, debugging, network
-source: https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics/
+title: kubectl hangs or times out (API server not responding)
+tags: api-server, kubectl, hangs, timeout, debugging
+source: https://docs.k3s.io/cluster-access
 ---
 ## Symptoms
-- `kubectl get pods` or any `kubectl` command hangs forever
-- Request times out: `The connection to the server was refused`
-- API server is unreachable but the cluster is still running
+- `kubectl get pods` or any `kubectl` command hangs
+- `The connection to the server ... was refused` or `i/o timeout`
+- Workloads may still be running
 
 ## Cause
-K3s API server is overwhelmed, crashed, or has network issues. On resource-constrained edge devices, it can become unresponsive under load.
+In K3s the API server runs inside the `k3s` process on the server node. It stops answering if the service is down, the node is out of memory or disk, the datastore is slow (common on SD cards), or kubectl points to the wrong address.
 
 ## Fix
-1. Test API server directly:
+1. Check kubectl is pointing at the right server:
    ```bash
-   curl -k https://<SERVER_IP>:6443/healthz
-   # or from the server itself:
-   curl -k https://127.0.0.1:6443/healthz
+   kubectl config view --minify | grep server
    ```
-
-2. If timeout, check the K3s service:
+2. Test the API port. Any reply, even `401 Unauthorized`, means the API server is up:
+   ```bash
+   curl -k https://<SERVER_IP>:6443/livez
+   ```
+3. On the server node, check K3s and its logs (API server logs are in here):
    ```bash
    sudo systemctl status k3s
-   sudo journalctl -u k3s -n 50
+   sudo journalctl -u k3s -n 100 --no-pager
    ```
-
-3. Check if the process is running:
+4. Check memory and disk on the server:
    ```bash
-   ps aux | grep k3s
-   sudo systemctl restart k3s
+   free -h
+   df -h
    ```
-
-4. If still stuck, increase the kubectl timeout:
+5. Use a timeout so commands fail fast while debugging:
    ```bash
-   kubectl --request-timeout=10s get pods
+   kubectl get nodes --request-timeout=10s
    ```
-
-5. Check API server resource usage:
-   ```bash
-   kubectl top pod -n kube-system
-   ```
-
-6. If the server is out of memory or disk, restart and clean up:
-   ```bash
-   sudo systemctl restart k3s
-   # Or on the server node:
-   sudo /usr/local/bin/k3s-killall.sh
-   sudo systemctl start k3s
-   ```
-
-7. For persistent stability, monitor API server metrics:
-   ```bash
-   kubectl logs -n kube-system -l component=kube-apiserver
-   ```
+6. Restart K3s: `sudo systemctl restart k3s`. On a Raspberry Pi, an SSD instead of an SD card makes the datastore much more reliable.

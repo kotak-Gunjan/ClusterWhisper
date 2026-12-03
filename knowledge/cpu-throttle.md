@@ -1,27 +1,29 @@
 ---
-title: Pods crashing or hanging due to CPU throttling
-tags: performance, cpu, resource-limits, edge-devices
-source: https://docs.k3s.io/advanced#flags-and-environment-variables
+title: Pods slow, hanging or crashing due to CPU throttling or overheating
+tags: performance, cpu, throttling, resource-limits, edge-devices, raspberry-pi
+source: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
 ---
 ## Symptoms
-- Pods become unresponsive or crash with no clear error
-- `kubectl top pod` shows near 100% CPU usage
-- Node temperature is high, especially on Raspberry Pi
-- Logs show timeout errors or slow processing
+- Pods become slow or unresponsive, with timeouts in the logs
+- `kubectl top pod` shows pods at their CPU limit
+- Raspberry Pi feels slow and runs hot
 
 ## Cause
-Edge devices have limited CPU. Without resource requests/limits, one pod can starve others. The kernel also throttles the CPU if the device overheats.
+Two kinds of throttling: Kubernetes limits a container to its CPU limit, and a Raspberry Pi slows its CPU when it overheats or the power supply is too weak. Without requests and limits, one pod can starve others.
 
 ## Fix
-1. Check if CPU throttling is happening:
+1. Check Raspberry Pi throttling (`0x0` means no problem):
    ```bash
-   cat /sys/class/thermal/cooling_device0/cur_state
+   vcgencmd get_throttled
+   vcgencmd measure_temp
    ```
-   (non-zero means throttling)
-
-2. Cool down the device: check airflow, add a heatsink, or allow recovery time.
-
-3. Set resource requests and limits on pods:
+   Fix with a heatsink or fan and an official power supply.
+2. Check pod usage (uses the metrics-server bundled with K3s):
+   ```bash
+   kubectl top pod -A
+   kubectl top node
+   ```
+3. Set requests and limits on your pods:
    ```yaml
    resources:
      requests:
@@ -31,12 +33,9 @@ Edge devices have limited CPU. Without resource requests/limits, one pod can sta
        cpu: "500m"
        memory: "256Mi"
    ```
-
-4. For the master node, reduce K3s overhead:
-   ```bash
-   sudo systemctl edit k3s
-   # Add: Environment="K3S_NODE_NAME=master"
-   # Disable unused components if needed
+4. On small devices, disable bundled components you don't use, in `/etc/rancher/k3s/config.yaml`:
+   ```yaml
+   disable:
+     - traefik
+     - servicelb
    ```
-
-5. Run only essential workloads on small edge devices.

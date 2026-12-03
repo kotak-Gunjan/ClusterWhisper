@@ -1,34 +1,36 @@
 ---
-title: Disk full - pods failing to start and stuck on ImagePull
-tags: disk-space, storage, edge-devices
-source: https://kubernetes.io/docs/concepts/cluster-administration/manage-deployment/#setting-the-storage-requirement-for-an-api-object
+title: Disk full - DiskPressure, evicted pods and no space left on device
+tags: disk-space, storage, edge-devices, images, diskpressure
+source: https://docs.k3s.io/cli/server
 ---
 ## Symptoms
-- Pods cannot pull images and show `ImagePullBackOff`
-- Node shows `DiskPressure` condition when running `kubectl describe node`
-- Kubelet logs show: `no space left on device`
-- `df -h` shows root partition at 100% or close
+- Node shows `DiskPressure` in `kubectl describe node`
+- Pods are evicted or images fail to pull
+- Logs show `no space left on device`
+- `df -h` shows the root partition nearly full
 
 ## Cause
-On edge devices with limited storage, container images, logs, and temp files accumulate quickly. K3s doesn't have automatic cleanup configured by default.
+On small SD cards, container images, container logs and system logs fill the disk. When free space drops below the kubelet threshold, it evicts pods.
 
 ## Fix
-1. Check disk usage:
+1. See what is using space:
    ```bash
    df -h
-   du -sh /var/lib/k3s/*
+   sudo du -sh /var/lib/rancher/k3s/* /var/log/* 2>/dev/null | sort -h
    ```
-2. Clean up old logs and containers:
+2. Remove unused container images:
    ```bash
-   sudo k3s ctr images prune -a
-   sudo journalctl --vacuum=100M
+   sudo k3s crictl rmi --prune
    ```
-3. Remove old Docker/container data if present:
+3. Shrink system logs:
    ```bash
-   sudo rm -rf /var/lib/k3s/agent/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/*
+   sudo journalctl --vacuum-size=100M
    ```
-4. Restart K3s:
-   ```bash
-   sudo systemctl restart k3s
+4. Don't delete files inside `/var/lib/rancher/k3s/agent/containerd` by hand. It can corrupt containerd.
+5. Make the kubelet clean images earlier, in `/etc/rancher/k3s/config.yaml`:
+   ```yaml
+   kubelet-arg:
+     - "image-gc-high-threshold=75"
+     - "image-gc-low-threshold=60"
    ```
-5. For long-term: set kubelet eviction thresholds in K3s config (`/etc/systemd/system/k3s.service.env` or systemd drop-in).
+   Then restart K3s. For long-term use, prefer an SSD over an SD card.

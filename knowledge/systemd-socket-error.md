@@ -1,56 +1,31 @@
 ---
-title: K3s fails to start - socket permission or unit file error
-tags: install, systemd, permissions
+title: K3s service fails to start (port already in use or leftover install)
+tags: install, systemd, permissions, socket, port
 source: https://docs.k3s.io/installation/uninstall
 ---
 ## Symptoms
-- `sudo systemctl status k3s` shows error: `Job for k3s.service failed`
-- Logs show: `cannot open shared object file`, `permission denied`, or `socket already in use`
-- Service keeps restarting or failing to start
+- `sudo systemctl status k3s` shows `Job for k3s.service failed`
+- Logs show `address already in use`, `socket already in use` or `permission denied`
+- Service keeps restarting
 
 ## Cause
-K3s service file is misconfigured, another process is using the port, or there's a permission issue with the kubeconfig or data directory.
+Another program is already using a K3s port (6443 or 10250), often an old Kubernetes install such as MicroK8s, or a previous K3s install was not removed cleanly.
 
 ## Fix
-1. Check the full error:
+1. Read the real error:
    ```bash
-   sudo systemctl status k3s -l
-   sudo journalctl -u k3s -n 100
+   sudo journalctl -u k3s -n 100 --no-pager
    ```
-
-2. If port is already in use:
+2. Find what is using the ports:
    ```bash
-   sudo ss -tlnp | grep 6443
-   sudo ss -tlnp | grep 10250
-   # Kill any existing k3s processes:
-   sudo pkill -f k3s
-   sudo pkill -f containerd
+   sudo ss -tlnp | grep -E ':6443|:10250'
    ```
-
-3. Check permissions on the data directory:
+   Stop that service properly (for example `sudo snap stop microk8s`) instead of killing processes.
+3. Make sure commands run with `sudo`. K3s needs root to manage `/var/lib/rancher/k3s` and `/etc/rancher/k3s`.
+4. If the install is broken, remove it with the script K3s installed, then reinstall:
    ```bash
-   ls -la /var/lib/rancher/k3s/
-   sudo chmod 755 /var/lib/rancher/k3s
-   ```
-
-4. If the kubeconfig is corrupted, regenerate it:
-   ```bash
-   sudo rm /etc/rancher/k3s/k3s.yaml
-   sudo systemctl restart k3s
-   ```
-
-5. Completely uninstall and reinstall:
-   ```bash
-   curl -sfL https://get.k3s.io | sh -s - --uninstall
-   # Remove residual files:
-   sudo rm -rf /var/lib/rancher/k3s /etc/rancher/k3s
-   # Reinstall:
+   /usr/local/bin/k3s-uninstall.sh          # on a server
+   /usr/local/bin/k3s-agent-uninstall.sh    # on an agent
    curl -sfL https://get.k3s.io | sh -
    ```
-
-6. Enable and start the service:
-   ```bash
-   sudo systemctl enable k3s
-   sudo systemctl start k3s
-   sudo systemctl status k3s
-   ```
+   Uninstalling deletes cluster data on that node.
